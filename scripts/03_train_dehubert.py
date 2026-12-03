@@ -1,4 +1,4 @@
-"""Continual pre-training of japanese-hubert-base using the deHuBERT framework."""
+"""Continual pre-training of japanese-hubert-base using improved deHuBERT (warmup, teacher consistency, AMP)."""
 
 from __future__ import annotations
 
@@ -26,7 +26,7 @@ def load_config(config_path: Path) -> dict:
 
 
 class DeHuBERTDataset(Dataset):
-    """Generates noisy utterance pairs (x, x_tilde) with clean pseudo-labels."""
+    """Generates clean utterance + noisy utterance pairs (x_clean, x1, x2) with pseudo-labels."""
 
     def __init__(
         self,
@@ -67,9 +67,11 @@ class DeHuBERTDataset(Dataset):
         snr1 = float(self.rng.uniform(self.snr_min, self.snr_max))
         snr2 = float(self.rng.uniform(self.snr_min, self.snr_max))
 
+        x_clean = normalize_waveform(clean)
         x1 = normalize_waveform(mix_noise_at_snr(clean, n1, snr1, self.rng))
         x2 = normalize_waveform(mix_noise_at_snr(clean, n2, snr2, self.rng))
         return {
+            "x_clean": torch.from_numpy(x_clean),
             "x1": torch.from_numpy(x1),
             "x2": torch.from_numpy(x2),
             "codes": torch.from_numpy(codes),
@@ -81,6 +83,7 @@ def collate_fn(batch: list[dict]) -> dict:
     max_code = max(b["codes"].shape[0] for b in batch)
     bsz = len(batch)
 
+    x_clean = torch.zeros((bsz, max_wav), dtype=torch.float32)
     x1 = torch.zeros((bsz, max_wav), dtype=torch.float32)
     x2 = torch.zeros((bsz, max_wav), dtype=torch.float32)
     attn_mask = torch.zeros((bsz, max_wav), dtype=torch.long)
@@ -89,12 +92,19 @@ def collate_fn(batch: list[dict]) -> dict:
     for i, b in enumerate(batch):
         wlen = b["x1"].shape[0]
         clen = b["codes"].shape[0]
+        x_clean[i, :wlen] = b["x_clean"]
         x1[i, :wlen] = b["x1"]
         x2[i, :wlen] = b["x2"]
         attn_mask[i, :wlen] = 1
         codes[i, :clen] = b["codes"]
 
-    return {"x1": x1, "x2": x2, "attention_mask": attn_mask, "codes": codes}
+    return {
+        "x_clean": x_clean,
+        "x1": x1,
+        "x2": x2,
+        "attention_mask": attn_mask,
+        "codes": codes,
+    }
 
 
 def barlow_twins_loss(z1: torch.Tensor, z2: torch.Tensor, lambda_offdiag: float) -> torch.Tensor:
@@ -120,27 +130,19 @@ class DeHuBERTModel(nn.Module):
         self.sc_proj = nn.Linear(hidden_dim, sc_dim)
         self.code_head = nn.Linear(hidden_dim, n_clusters)
 
-    def forward_branch(
-        self,
-        input_values: torch.Tensor,
-        attention_mask: torch.Tensor,
-        mask_time_indices: torch.Tensor,
-    ) -> tuple[torch.Tensor, torch.Tensor]:
-        extract_features = self.hubert.feature_extractor(input_values).transpose(1, 2)
-        outputs = self.hubert(
-            input_values=input_values,
-            attention_mask=attention_mask,
-            mask_time_indices=mask_time_indices,
-        )
-        return extract_features, outputs.last_hidden_state
+    def set_hubert_trainable(self, trainable: bool) -> None:
+        for param in self.hubert.parameters():
+            param.requires_grad = trainable
 
 
 def compute_losses(
     model: DeHuBERTModel,
+    teacher: HubertModel | None,
     batch: dict,
     cfg: dict,
     device: torch.device,
 ) -> tuple[torch.Tensor, dict[str, float]]:
+    x_clean = batch["x_clean"].to(device)
     x1 = batch["x1"].to(device)
     x2 = batch["x2"].to(device)
     attn_mask = batch["attention_mask"].to(device)
@@ -170,7 +172,7 @@ def compute_losses(
     out1 = model.hubert(x1, attention_mask=attn_mask, mask_time_indices=mask_time_indices).last_hidden_state
     out2 = model.hubert(x2, attention_mask=attn_mask, mask_time_indices=mask_time_indices).last_hidden_state
 
-    # HuBERT masked prediction loss (L_HB) on both branches
+    # 1. HuBERT masked prediction loss (L_HB)
     min_t = min(seq_len, codes.shape[1])
     codes_aligned = codes[:, :min_t]
     hb_mask = mask_time_indices[:, :min_t] & (codes_aligned != -100)
@@ -182,7 +184,7 @@ def compute_losses(
     else:
         loss_hb = torch.tensor(0.0, device=device)
 
-    # Flatten valid (non-padded) frames and sample n frames identically
+    # 2. Barlow Twins CC & SC losses
     valid_cnn1 = feat1_cnn[valid_mask]
     valid_cnn2 = feat2_cnn[valid_mask]
     valid_z1 = out1[valid_mask]
@@ -199,15 +201,34 @@ def compute_losses(
     loss_cc = barlow_twins_loss(y1, y2, lam)
     loss_sc = barlow_twins_loss(pz, pz, lam)
 
+    # 3. Teacher-Student Clean Consistency loss (L_cons)
+    gamma = float(cfg["training"].get("gamma_consistency", 0.0))
+    if teacher is not None and gamma > 0.0:
+        with torch.no_grad():
+            z_clean = teacher(x_clean, attention_mask=attn_mask).last_hidden_state
+        z_c = z_clean[valid_mask]
+        z_1 = out1[valid_mask]
+        z_2 = out2[valid_mask]
+        cos_loss = 0.5 * (
+            (1.0 - F.cosine_similarity(z_1, z_c, dim=-1)).mean()
+            + (1.0 - F.cosine_similarity(z_2, z_c, dim=-1)).mean()
+        )
+        mse_loss = 0.5 * (F.mse_loss(z_1, z_c) + F.mse_loss(z_2, z_c))
+        # Scale consistency loss to be commensurate with correlation losses
+        loss_cons = 500.0 * cos_loss + 200.0 * mse_loss
+    else:
+        loss_cons = torch.tensor(0.0, device=device)
+
     alpha = cfg["training"]["alpha"]
     beta = cfg["training"]["beta"]
-    total_loss = loss_hb + alpha * loss_cc + beta * loss_sc
+    total_loss = loss_hb + alpha * loss_cc + beta * loss_sc + gamma * loss_cons
 
     metrics = {
         "loss": float(total_loss.item()),
         "loss_hb": float(loss_hb.item()),
         "loss_cc": float(loss_cc.item()),
         "loss_sc": float(loss_sc.item()),
+        "loss_cons": float(loss_cons.item()),
     }
     return total_loss, metrics
 
@@ -215,16 +236,17 @@ def compute_losses(
 @torch.no_grad()
 def evaluate(
     model: DeHuBERTModel,
+    teacher: HubertModel | None,
     val_loader: DataLoader,
     cfg: dict,
     device: torch.device,
-    max_batches: int = 10,
+    max_batches: int = 8,
 ) -> dict[str, float]:
     model.eval()
-    totals = {"loss": 0.0, "loss_hb": 0.0, "loss_cc": 0.0, "loss_sc": 0.0}
+    totals = {"loss": 0.0, "loss_hb": 0.0, "loss_cc": 0.0, "loss_sc": 0.0, "loss_cons": 0.0}
     count = 0
     for batch in val_loader:
-        _, m = compute_losses(model, batch, cfg, device)
+        _, m = compute_losses(model, teacher, batch, cfg, device)
         for k in totals:
             totals[k] += m[k]
         count += 1
@@ -280,32 +302,53 @@ def main() -> None:
     )
     print(f"Dataset ready: train={len(train_ds)}, val={len(val_ds)}")
 
+    num_workers = int(cfg["training"].get("num_workers", 0))
     train_loader = DataLoader(
         train_ds,
         batch_size=cfg["training"]["batch_size"],
         shuffle=True,
         collate_fn=collate_fn,
-        num_workers=0,
+        num_workers=num_workers,
     )
     val_loader = DataLoader(
         val_ds,
         batch_size=cfg["training"]["batch_size"],
         shuffle=False,
         collate_fn=collate_fn,
-        num_workers=0,
+        num_workers=num_workers,
     )
 
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+    use_amp = bool(cfg["training"].get("use_amp", True)) and device.type == "cuda"
+    amp_dtype = torch.bfloat16 if (use_amp and torch.cuda.is_bf16_supported()) else torch.float16
+    scaler = torch.amp.GradScaler("cuda", enabled=(use_amp and amp_dtype == torch.float16))
+
+    base_model_path = str(root / cfg["paths"]["base_model"])
     model = DeHuBERTModel(
-        base_model_path=str(root / cfg["paths"]["base_model"]),
+        base_model_path=base_model_path,
         n_clusters=cfg["kmeans"]["n_clusters"],
         cc_dim=cfg["model"]["cc_proj_dim"],
         sc_dim=cfg["model"]["sc_proj_dim"],
     ).to(device)
 
+    teacher = None
+    if float(cfg["training"].get("gamma_consistency", 0.0)) > 0.0:
+        teacher = HubertModel.from_pretrained(base_model_path).to(device).eval()
+        for p in teacher.parameters():
+            p.requires_grad = False
+
+    warmup_steps = int(cfg["training"].get("warmup_steps", 0))
+    if warmup_steps > 0:
+        model.set_hubert_trainable(False)
+        print(f"Stage 1 (Head-first warmup): freezing HuBERT backbone for {warmup_steps} steps.")
+
     optimizer = torch.optim.AdamW(
-        model.parameters(),
-        lr=cfg["training"]["learning_rate"],
+        [
+            {"params": model.hubert.parameters(), "lr": cfg["training"]["learning_rate"]},
+            {"params": model.cc_proj.parameters(), "lr": cfg["training"].get("head_warmup_lr", 5e-4)},
+            {"params": model.sc_proj.parameters(), "lr": cfg["training"].get("head_warmup_lr", 5e-4)},
+            {"params": model.code_head.parameters(), "lr": cfg["training"].get("head_warmup_lr", 5e-4)},
+        ],
         weight_decay=cfg["training"]["weight_decay"],
     )
 
@@ -314,28 +357,37 @@ def main() -> None:
     log_path = results_dir / "train_log.csv"
 
     with log_path.open("w", newline="", encoding="utf-8") as f:
-        writer = csv.writer(f)
-        writer.writerow(["step", "split", "loss", "loss_hb", "loss_cc", "loss_sc", "elapsed_sec"])
+        csv.writer(f).writerow(
+            ["step", "split", "loss", "loss_hb", "loss_cc", "loss_sc", "loss_cons", "elapsed_sec"]
+        )
 
     model.train()
     optimizer.zero_grad()
     step = 0
     micro_step = 0
-    running = {"loss": 0.0, "loss_hb": 0.0, "loss_cc": 0.0, "loss_sc": 0.0}
+    running = {"loss": 0.0, "loss_hb": 0.0, "loss_cc": 0.0, "loss_sc": 0.0, "loss_cons": 0.0}
     best_val_loss = float("inf")
     t0 = time.time()
 
     while step < max_steps:
         for batch in train_loader:
-            loss, m = compute_losses(model, batch, cfg, device)
-            (loss / grad_accum).backward()
+            if step == warmup_steps and warmup_steps > 0:
+                model.set_hubert_trainable(True)
+                print(f"Stage 2 (Step {step}): unfroze HuBERT backbone.")
+
+            with torch.amp.autocast(device.type, dtype=amp_dtype, enabled=use_amp):
+                loss, m = compute_losses(model, teacher, batch, cfg, device)
+
+            scaler.scale(loss / grad_accum).backward()
             for k in running:
                 running[k] += m[k] / grad_accum
             micro_step += 1
 
             if micro_step % grad_accum == 0:
+                scaler.unscale_(optimizer)
                 torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)
-                optimizer.step()
+                scaler.step(optimizer)
+                scaler.update()
                 optimizer.zero_grad()
                 step += 1
 
@@ -343,28 +395,49 @@ def main() -> None:
                     avg = {k: v / cfg["training"]["log_interval"] for k, v in running.items()}
                     elapsed = time.time() - t0
                     print(
-                        f"[step {step}/{max_steps}] loss={avg['loss']:.4f} "
-                        f"(hb={avg['loss_hb']:.4f}, cc={avg['loss_cc']:.4f}, sc={avg['loss_sc']:.4f}) "
+                        f"[step {step}/{max_steps}] loss={avg['loss']:.2f} "
+                        f"(hb={avg['loss_hb']:.3f}, cc={avg['loss_cc']:.1f}, "
+                        f"sc={avg['loss_sc']:.1f}, cons={avg['loss_cons']:.1f}) "
                         f"elapsed={elapsed:.1f}s"
                     )
                     with log_path.open("a", newline="", encoding="utf-8") as f:
                         csv.writer(f).writerow(
-                            [step, "train", avg["loss"], avg["loss_hb"], avg["loss_cc"], avg["loss_sc"], round(elapsed, 1)]
+                            [
+                                step,
+                                "train",
+                                avg["loss"],
+                                avg["loss_hb"],
+                                avg["loss_cc"],
+                                avg["loss_sc"],
+                                avg["loss_cons"],
+                                round(elapsed, 1),
+                            ]
                         )
                     running = {k: 0.0 for k in running}
 
                 if step % cfg["training"]["eval_interval"] == 0 or step == max_steps:
-                    val_m = evaluate(model, val_loader, cfg, device)
+                    val_m = evaluate(model, teacher, val_loader, cfg, device)
                     elapsed = time.time() - t0
                     print(
-                        f"[VAL step {step}] loss={val_m['loss']:.4f} "
-                        f"(hb={val_m['loss_hb']:.4f}, cc={val_m['loss_cc']:.4f}, sc={val_m['loss_sc']:.4f})"
+                        f"[VAL step {step}] loss={val_m['loss']:.2f} "
+                        f"(hb={val_m['loss_hb']:.3f}, cc={val_m['loss_cc']:.1f}, "
+                        f"sc={val_m['loss_sc']:.1f}, cons={val_m['loss_cons']:.1f})"
                     )
                     with log_path.open("a", newline="", encoding="utf-8") as f:
                         csv.writer(f).writerow(
-                            [step, "val", val_m["loss"], val_m["loss_hb"], val_m["loss_cc"], val_m["loss_sc"], round(elapsed, 1)]
+                            [
+                                step,
+                                "val",
+                                val_m["loss"],
+                                val_m["loss_hb"],
+                                val_m["loss_cc"],
+                                val_m["loss_sc"],
+                                val_m["loss_cons"],
+                                round(elapsed, 1),
+                            ]
                         )
-                    if val_m["loss"] < best_val_loss:
+                    # Save best checkpoint after warmup finishes (or if no warmup)
+                    if step >= warmup_steps and val_m["loss"] < best_val_loss:
                         best_val_loss = val_m["loss"]
                         model.hubert.save_pretrained(str(output_dir))
                         print(f"Saved best JA-deHuBERT checkpoint to {output_dir}")
@@ -374,7 +447,7 @@ def main() -> None:
 
     if not (output_dir / "config.json").exists():
         model.hubert.save_pretrained(str(output_dir))
-    print(f"Training complete. Best val loss: {best_val_loss:.4f}")
+    print(f"Training complete. Best val loss: {best_val_loss:.2f}")
 
 
 if __name__ == "__main__":

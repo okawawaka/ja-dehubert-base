@@ -1,0 +1,8 @@
+condition,snr_db,base_frame_acc,dehubert_frame_acc,base_per,dehubert_per
+Clean,clean,83.7,84.99,34.66,25.09
+ID_free_sound,0.0,76.75,79.6,60.93,48.79
+ID_free_sound,10.0,80.84,84.32,43.49,30.17
+ID_free_sound,20.0,83.17,85.06,35.61,27.59
+OOD_sound_bible,0.0,76.23,80.33,63.87,44.52
+OOD_sound_bible,10.0,81.94,83.24,43.49,32.16
+OOD_sound_bible,20.0,82.37,84.74,37.45,28.99

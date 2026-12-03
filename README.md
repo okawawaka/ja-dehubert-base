@@ -11,6 +11,8 @@
 - `scripts/02_extract_kmeans.py` — HuBERT 第 6 層特徴量抽出および K-means ($K=500$) 教師コード生成
 - `scripts/03_train_dehubert.py` — Barlow Twins 型相互相関 ($L_{CC}$)・自己相関 ($L_{SC}$) 損失を用いた継続事前学習
 - `scripts/04_evaluate_and_plot.py` — 雑音不変性（コサイン類似度・L2距離）評価、学習曲線・t-SNE 可視化
+- `scripts/05_eval_downstream_asr.py` — JVS 音素ラベルを用いた下流音素認識（Frame Acc・PER）評価
+- `JA_deHuBERT_Colab.ipynb` — Google Colab (GPU) でのフル学習・評価用ノートブック
 - `TRAINING_GUIDE.md` — 参考文献に準拠した学習手法・数式・設定の詳細手順書
 - `requirements.txt` — Python 依存パッケージ一覧
 - `results/` — 学習ログ（`train_log.csv`）、評価結果（`evaluation_summary.csv` / `.json`）、可視化画像（`training_curves.png`, `tsne_comparison.png`）

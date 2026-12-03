@@ -17,6 +17,7 @@ data:
   snr_max: 25.0
   max_audio_sec: 5.0
   min_audio_sec: 1.0
+  include_music_speech_noise: true
 
 kmeans:
   layer: 6
@@ -31,16 +32,21 @@ model:
 training:
   alpha: 0.5
   beta: 0.5
+  gamma_consistency: 2.0
   lambda_offdiag: 0.005
   n_sample_frames: 640
   learning_rate: 7.0e-5
+  head_warmup_lr: 5.0e-4
+  warmup_steps: 10
   weight_decay: 0.01
   mask_time_prob: 0.08
   mask_time_length: 10
   batch_size: 4
   grad_accum_steps: 2
-  max_steps: 120
+  max_steps: 30
   log_interval: 5
-  eval_interval: 30
-  save_interval: 30
+  eval_interval: 15
+  save_interval: 15
+  use_amp: true
+  num_workers: 0
   seed: 42

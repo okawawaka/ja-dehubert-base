@@ -1,0 +1,58 @@
+[
+  {
+    "condition": "Clean",
+    "snr_db": "clean",
+    "base_frame_acc": 83.7,
+    "dehubert_frame_acc": 84.99,
+    "base_per": 34.66,
+    "dehubert_per": 25.09
+  },
+  {
+    "condition": "ID_free_sound",
+    "snr_db": 0.0,
+    "base_frame_acc": 76.75,
+    "dehubert_frame_acc": 79.6,
+    "base_per": 60.93,
+    "dehubert_per": 48.79
+  },
+  {
+    "condition": "ID_free_sound",
+    "snr_db": 10.0,
+    "base_frame_acc": 80.84,
+    "dehubert_frame_acc": 84.32,
+    "base_per": 43.49,
+    "dehubert_per": 30.17
+  },
+  {
+    "condition": "ID_free_sound",
+    "snr_db": 20.0,
+    "base_frame_acc": 83.17,
+    "dehubert_frame_acc": 85.06,
+    "base_per": 35.61,
+    "dehubert_per": 27.59
+  },
+  {
+    "condition": "OOD_sound_bible",
+    "snr_db": 0.0,
+    "base_frame_acc": 76.23,
+    "dehubert_frame_acc": 80.33,
+    "base_per": 63.87,
+    "dehubert_per": 44.52
+  },
+  {
+    "condition": "OOD_sound_bible",
+    "snr_db": 10.0,
+    "base_frame_acc": 81.94,
+    "dehubert_frame_acc": 83.24,
+    "base_per": 43.49,
+    "dehubert_per": 32.16
+  },
+  {
+    "condition": "OOD_sound_bible",
+    "snr_db": 20.0,
+    "base_frame_acc": 82.37,
+    "dehubert_frame_acc": 84.74,
+    "base_per": 37.45,
+    "dehubert_per": 28.99
+  }
+]

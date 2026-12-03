@@ -1,4 +1,4 @@
-"""Prepare train/val audio manifests for JVS and noise manifests for MUSAN."""
+"""Prepare train/val audio manifests for JVS (with lab paths) and noise manifests for MUSAN."""
 
 from __future__ import annotations
 
@@ -34,18 +34,21 @@ def collect_jvs_utterances(
         target = train_items if spk in train_spk else val_items
         for subset in subsets:
             wav_dir = spk_dir / subset / "wav24kHz16bit"
+            lab_dir = spk_dir / subset / "lab" / "mon"
             if not wav_dir.exists():
                 continue
             for wav_path in sorted(wav_dir.glob("*.wav")):
                 info = sf.info(str(wav_path))
                 if info.duration < min_sec:
                     continue
+                lab_path = lab_dir / f"{wav_path.stem}.lab"
                 target.append(
                     {
                         "utt_id": f"{spk}_{subset}_{wav_path.stem}",
                         "speaker": spk,
                         "subset": subset,
                         "path": str(wav_path),
+                        "lab_path": str(lab_path) if lab_path.exists() else "",
                         "sample_rate": info.samplerate,
                         "duration": round(info.duration, 4),
                     }
@@ -53,7 +56,11 @@ def collect_jvs_utterances(
     return train_items, val_items
 
 
-def collect_musan_noises(musan_root: Path, seed: int) -> dict[str, list[dict]]:
+def collect_musan_noises(
+    musan_root: Path,
+    include_music_speech: bool,
+    seed: int,
+) -> dict[str, list[dict]]:
     rng = random.Random(seed)
     noise_root = musan_root / "noise"
     free_sound = sorted((noise_root / "free-sound").rglob("*.wav"))
@@ -79,10 +86,18 @@ def collect_musan_noises(musan_root: Path, seed: int) -> dict[str, list[dict]]:
             )
         return records
 
-    # Use free-sound (85%) for training, free-sound (15%) for ID val,
-    # and sound-bible as unseen (OOD) noise evaluation set.
+    train_records = to_records(train_free, "free-sound")
+    if include_music_speech:
+        music_files = sorted((musan_root / "music").rglob("*.wav"))
+        speech_files = sorted((musan_root / "speech").rglob("*.wav"))
+        rng.shuffle(music_files)
+        rng.shuffle(speech_files)
+        # Include 85% of music and speech in training noise pool for diversity
+        train_records.extend(to_records(music_files[: int(len(music_files) * 0.85)], "music"))
+        train_records.extend(to_records(speech_files[: int(len(speech_files) * 0.85)], "speech"))
+
     return {
-        "train": to_records(train_free, "free-sound"),
+        "train": train_records,
         "val_id": to_records(val_free, "free-sound"),
         "test_ood": to_records(sound_bible, "sound-bible"),
     }
@@ -106,7 +121,11 @@ def main() -> None:
         num_train_speakers=cfg["data"]["num_train_speakers"],
         min_sec=cfg["data"]["min_audio_sec"],
     )
-    noise_manifest = collect_musan_noises(musan_root, seed=cfg["training"]["seed"])
+    noise_manifest = collect_musan_noises(
+        musan_root,
+        include_music_speech=bool(cfg["data"].get("include_music_speech_noise", False)),
+        seed=cfg["training"]["seed"],
+    )
 
     (cache_dir / "manifest_train.json").write_text(
         json.dumps(train_items, ensure_ascii=False, indent=2), encoding="utf-8"
