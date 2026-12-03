@@ -1,0 +1,41 @@
+# Datasets (large audio corpora & noise datasets)
+datasets/
+*.wav
+*.flac
+*.mp3
+*.zip
+*.tar.gz
+*.tgz
+
+# Pretrained & fine-tuned model weights / checkpoints
+models/
+checkpoints/
+*.pt
+*.pth
+*.bin
+*.safetensors
+*.ckpt
+*.joblib
+*.pkl
+
+# Extracted features & pseudo-labels
+data_cache/
+features/
+*.npy
+*.npz
+
+# Python virtual environments & caches
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.cache/
+
+# Logs & temporary files
+logs/
+*.log
+*.tmp
+.DS_Store
+Thumbs.db

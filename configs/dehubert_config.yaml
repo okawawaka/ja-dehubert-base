@@ -1,0 +1,46 @@
+paths:
+  base_model: "models/japanese-hubert-base"
+  jvs_root: "datasets/jvs/jvs_ver1"
+  musan_root: "datasets/musan/musan"
+  data_cache: "data_cache"
+  output_dir: "models/ja-dehubert-base"
+  results_dir: "results"
+
+data:
+  sample_rate: 16000
+  jvs_subsets:
+    - "parallel100"
+    - "nonpara30"
+  num_train_speakers: 90
+  num_val_speakers: 10
+  snr_min: 0.0
+  snr_max: 25.0
+  max_audio_sec: 5.0
+  min_audio_sec: 1.0
+
+kmeans:
+  layer: 6
+  n_clusters: 500
+  max_fit_utterances: 800
+  random_state: 42
+
+model:
+  cc_proj_dim: 2048
+  sc_proj_dim: 4096
+
+training:
+  alpha: 0.5
+  beta: 0.5
+  lambda_offdiag: 0.005
+  n_sample_frames: 640
+  learning_rate: 7.0e-5
+  weight_decay: 0.01
+  mask_time_prob: 0.08
+  mask_time_length: 10
+  batch_size: 4
+  grad_accum_steps: 2
+  max_steps: 120
+  log_interval: 5
+  eval_interval: 30
+  save_interval: 30
+  seed: 42

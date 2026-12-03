@@ -1,0 +1,7 @@
+condition,snr_db,base_cos_sim,dehubert_cos_sim,base_l2_dist,dehubert_l2_dist
+ID_free_sound,0.0,0.6708,0.4439,4.7023,4.5632
+ID_free_sound,10.0,0.7705,0.5531,3.5796,3.9632
+ID_free_sound,20.0,0.8195,0.6204,2.8961,3.5381
+OOD_sound_bible,0.0,0.6732,0.438,4.6893,4.5926
+OOD_sound_bible,10.0,0.7561,0.5296,3.7896,4.0969
+OOD_sound_bible,20.0,0.8217,0.613,2.9083,3.59
