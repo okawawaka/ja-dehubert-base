@@ -2,57 +2,57 @@
   {
     "condition": "Clean",
     "snr_db": "clean",
-    "base_frame_acc": 83.7,
-    "dehubert_frame_acc": 84.99,
-    "base_per": 34.66,
-    "dehubert_per": 25.09
+    "base_frame_acc": 85.76,
+    "dehubert_frame_acc": 88.65,
+    "base_per": 21.88,
+    "dehubert_per": 13.65
   },
   {
     "condition": "ID_free_sound",
     "snr_db": 0.0,
-    "base_frame_acc": 76.75,
-    "dehubert_frame_acc": 79.6,
-    "base_per": 60.93,
-    "dehubert_per": 48.79
+    "base_frame_acc": 79.22,
+    "dehubert_frame_acc": 84.47,
+    "base_per": 46.69,
+    "dehubert_per": 22.8
   },
   {
     "condition": "ID_free_sound",
     "snr_db": 10.0,
-    "base_frame_acc": 80.84,
-    "dehubert_frame_acc": 84.32,
-    "base_per": 43.49,
-    "dehubert_per": 30.17
+    "base_frame_acc": 84.02,
+    "dehubert_frame_acc": 87.09,
+    "base_per": 27.11,
+    "dehubert_per": 15.38
   },
   {
     "condition": "ID_free_sound",
     "snr_db": 20.0,
-    "base_frame_acc": 83.17,
-    "dehubert_frame_acc": 85.06,
-    "base_per": 35.61,
-    "dehubert_per": 27.59
+    "base_frame_acc": 84.79,
+    "dehubert_frame_acc": 87.57,
+    "base_per": 23.77,
+    "dehubert_per": 13.74
   },
   {
     "condition": "OOD_sound_bible",
     "snr_db": 0.0,
-    "base_frame_acc": 76.23,
-    "dehubert_frame_acc": 80.33,
-    "base_per": 63.87,
-    "dehubert_per": 44.52
+    "base_frame_acc": 78.82,
+    "dehubert_frame_acc": 84.19,
+    "base_per": 49.6,
+    "dehubert_per": 23.89
   },
   {
     "condition": "OOD_sound_bible",
     "snr_db": 10.0,
-    "base_frame_acc": 81.94,
-    "dehubert_frame_acc": 83.24,
-    "base_per": 43.49,
-    "dehubert_per": 32.16
+    "base_frame_acc": 83.02,
+    "dehubert_frame_acc": 87.33,
+    "base_per": 31.52,
+    "dehubert_per": 14.71
   },
   {
     "condition": "OOD_sound_bible",
     "snr_db": 20.0,
-    "base_frame_acc": 82.37,
-    "dehubert_frame_acc": 84.74,
-    "base_per": 37.45,
-    "dehubert_per": 28.99
+    "base_frame_acc": 84.7,
+    "dehubert_frame_acc": 88.03,
+    "base_per": 26.78,
+    "dehubert_per": 13.92
   }
 ]

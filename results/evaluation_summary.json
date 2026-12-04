@@ -2,49 +2,49 @@
   {
     "condition": "ID_free_sound",
     "snr_db": 0.0,
-    "base_cos_sim": 0.6793,
-    "dehubert_cos_sim": 0.756,
-    "base_l2_dist": 4.613,
-    "dehubert_l2_dist": 3.8488
+    "base_cos_sim": 0.6711,
+    "dehubert_cos_sim": 0.9548,
+    "base_l2_dist": 4.6871,
+    "dehubert_l2_dist": 1.7154
   },
   {
     "condition": "ID_free_sound",
     "snr_db": 10.0,
-    "base_cos_sim": 0.7613,
-    "dehubert_cos_sim": 0.8154,
-    "base_l2_dist": 3.689,
-    "dehubert_l2_dist": 3.2056
+    "base_cos_sim": 0.7604,
+    "dehubert_cos_sim": 0.9803,
+    "base_l2_dist": 3.6733,
+    "dehubert_l2_dist": 1.1223
   },
   {
     "condition": "ID_free_sound",
     "snr_db": 20.0,
-    "base_cos_sim": 0.8319,
-    "dehubert_cos_sim": 0.8707,
-    "base_l2_dist": 2.7921,
-    "dehubert_l2_dist": 2.512
+    "base_cos_sim": 0.8134,
+    "dehubert_cos_sim": 0.9884,
+    "base_l2_dist": 2.9714,
+    "dehubert_l2_dist": 0.8213
   },
   {
     "condition": "OOD_sound_bible",
     "snr_db": 0.0,
-    "base_cos_sim": 0.6706,
-    "dehubert_cos_sim": 0.751,
-    "base_l2_dist": 4.7225,
-    "dehubert_l2_dist": 3.8892
+    "base_cos_sim": 0.6736,
+    "dehubert_cos_sim": 0.9595,
+    "base_l2_dist": 4.6847,
+    "dehubert_l2_dist": 1.6628
   },
   {
     "condition": "OOD_sound_bible",
     "snr_db": 10.0,
-    "base_cos_sim": 0.7615,
-    "dehubert_cos_sim": 0.815,
-    "base_l2_dist": 3.6874,
-    "dehubert_l2_dist": 3.2211
+    "base_cos_sim": 0.744,
+    "dehubert_cos_sim": 0.9797,
+    "base_l2_dist": 3.8793,
+    "dehubert_l2_dist": 1.1548
   },
   {
     "condition": "OOD_sound_bible",
     "snr_db": 20.0,
-    "base_cos_sim": 0.8152,
-    "dehubert_cos_sim": 0.8598,
-    "base_l2_dist": 2.9651,
-    "dehubert_l2_dist": 2.6656
+    "base_cos_sim": 0.8053,
+    "dehubert_cos_sim": 0.9887,
+    "base_l2_dist": 3.084,
+    "dehubert_l2_dist": 0.8289
   }
 ]
